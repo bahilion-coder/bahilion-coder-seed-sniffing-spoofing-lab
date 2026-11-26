@@ -1,0 +1,53 @@
+name: seed-sniffing-spoofing-lab
+
+hosts:
+  - name: attacker
+    base_box:
+      image: seed
+      mgmt_user: ubuntu
+    flavor: m1.medium
+
+  - name: client
+    base_box:
+      image: seed
+      mgmt_user: ubuntu
+    flavor: m1.medium
+
+  - name: server
+    base_box:
+      image: seed
+      mgmt_user: ubuntu
+    flavor: m1.medium
+
+routers:
+  - name: lab-router
+    base_box:
+      image: debian-12-x86_64
+      mgmt_user: debian
+    flavor: standard.small
+
+wan:
+  name: internet-connection
+  cidr: 100.100.100.0/24
+
+networks:
+  - name: lab-switch
+    cidr: 10.1.26.0/24
+
+net_mappings:
+  - host: attacker
+    network: lab-switch
+    ip: 10.1.26.10
+  - host: client
+    network: lab-switch
+    ip: 10.1.26.11
+  - host: server
+    network: lab-switch
+    ip: 10.1.26.12
+
+router_mappings:
+  - router: lab-router
+    network: lab-switch
+    ip: 10.1.26.1
+
+groups: []

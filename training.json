@@ -1,0 +1,347 @@
+{
+  "title": "Packet Sniffing and Spoofing Lab",
+  "description": "Eight automatically graded missions on packet sniffing and spoofing (SEED Labs): Scapy, BPF filters, ICMP spoofing, traceroute, sniff-then-spoof, libpcap, Telnet eavesdropping and C raw sockets. Every sandbox has its own flags.",
+  "prerequisites": [
+    "Basic Linux command line",
+    "Basic TCP/IP knowledge",
+    "Introductory Python and C programming"
+  ],
+  "outcomes": [
+    "Explain how packet sniffing and packet spoofing work.",
+    "Capture and filter traffic with Scapy, tcpdump, Wireshark, and libpcap.",
+    "Construct and analyze ICMP and IP packets.",
+    "Understand TTL-based traceroute and ICMP responses.",
+    "Inspect plaintext Telnet traffic in an isolated lab.",
+    "Use C raw sockets and libpcap to implement basic network tools."
+  ],
+  "state": "UNRELEASED",
+  "show_stepper_bar": true,
+  "levels": [
+    {
+      "title": "Introduction and safety rules",
+      "level_type": "INFO_LEVEL",
+      "order": 0,
+      "estimated_duration": 3,
+      "minimal_possible_solve_time": null,
+      "content": "# Network Security Practical Challenge\n\nYou are a junior network security analyst in an isolated training network. You capture traffic, forge packets and write small network tools. Every mission ends with a **flag** that the lab itself releases, and **flags are different in every sandbox**.\n\n## Rules\n- Do all sniffing and spoofing only inside this sandbox. Never send forged packets to public systems.\n- You work **only on the `attacker` machine** (SEED Ubuntu 20.04). `client`, `server` and `router` are *user machines*: you reach them with packets, never with a shell.\n- Ask the client to generate the traffic of a mission with `lab-trigger <id>` (try `lab-trigger list`).\n- `lab-iface` prints the name of the lab network interface. Sniffing and spoofing need root (`sudo`).\n- In the traffic a flag looks like `FLAG(M1)=<value>`. **Submit only `<value>`.** Traffic that does not belong to the mission carries look-alike values that are wrong.\n\n## Network map (10.1.26.0/24)\n| Machine | Address | Role |\n|---|---|---|\n| attacker | 10.1.26.10 | your SEED workstation |\n| client | 10.1.26.11 | user machine, generates traffic |\n| server | 10.1.26.12 | user machine, answers some packets |\n| router | 10.1.26.1 | gateway to the Internet and to a simulated remote network (172.31.0.0/16) |\n\n## Grading\nThe eight missions are worth **20 points** in total (the platform shows 200 internal points: divide by 10). Hints cost 0.5, 1 and 2 points at most; asking for a solution costs the whole mission. A mission never goes below 0. The concept questions of the lab handout go into your written report and do not change the practical grade."
+    },
+    {
+      "title": "Get access to the SEED workstation",
+      "level_type": "ACCESS_LEVEL",
+      "order": 1,
+      "estimated_duration": 2,
+      "minimal_possible_solve_time": null,
+      "passkey": "start",
+      "cloud_content": "Your first task is to access the sandbox where you will complete all following tasks. After you have connected, submit the answer **`start`**.\n\n### Sandbox access\n1. In the topology overview on the right, right-click on **`attacker`** and choose **Open GUI** (or connect over SSH).\n2. Log in with username **`seed`** and password **`dees`**.\n\nYou work only on `attacker`. Run `lab-trigger list` in a terminal to see the traffic scenarios; starter code and a short reference are in `~/lab`.",
+      "local_content": "Cloud sandbox access is required for this scenario."
+    },
+    {
+      "title": "Mission 1 – Sniff ICMP packets with Scapy",
+      "level_type": "TRAINING_LEVEL",
+      "order": 2,
+      "estimated_duration": 12,
+      "minimal_possible_solve_time": null,
+      "answer": null,
+      "answer_variable_name": "flag_m1_icmp",
+      "variant_answers": true,
+      "content": "## Objective\nCapture ICMP echo requests with Scapy and find the flag that is addressed **to your machine**.\n\n1. Find the lab interface: `lab-iface`. The starter `~/lab/sniffer.py` already sniffs ICMP.\n2. Run your sniffer as root: `sudo python3 sniffer.py`.\n3. In another terminal run `lab-trigger m1`. The client sends echo requests to several destinations.\n4. Read the `Raw` payload of the right packets: `FLAG(M1)=<value>`.\n\n**Submit:** the value (without `FLAG(M1)=`).",
+      "solution": "Run `sudo python3 sniffer.py` (sniff(iface=lab-iface, filter='icmp and dst host 10.1.26.10', prn=...)), then `lab-trigger m1`. Print `pkt[Raw].load`; the real flag is in the packets sent to 10.1.26.10. Submit the part after `FLAG(M1)=`.",
+      "solution_penalized": true,
+      "hints": [
+        {
+          "title": "Which packets?",
+          "content": "The client also pings another machine of the lab. Look at the destination address of every packet.",
+          "hint_penalty": 5,
+          "order": 0
+        },
+        {
+          "title": "How to filter",
+          "content": "A BPF filter can keep only the packets addressed to you, e.g. `icmp and dst host 10.1.26.10`.",
+          "hint_penalty": 10,
+          "order": 1
+        }
+      ],
+      "incorrect_answer_limit": 10,
+      "attachments": [],
+      "max_score": 20,
+      "reference_solution": [],
+      "mitre_techniques": [],
+      "expected_commands": [],
+      "commands_required": false
+    },
+    {
+      "title": "Mission 2 – Filter TCP traffic with BPF",
+      "level_type": "TRAINING_LEVEL",
+      "order": 3,
+      "estimated_duration": 12,
+      "minimal_possible_solve_time": null,
+      "answer": null,
+      "answer_variable_name": "flag_m2_tcp",
+      "variant_answers": true,
+      "content": "## Objective\nCapture a TCP payload and use a BPF filter to separate it from look-alike traffic.\n\n1. Run `lab-trigger m2` while you sniff. Several streams use different ports and protocols.\n2. Write a filter that keeps **only TCP packets with destination port 40444**.\n3. Read the payload: `FLAG(M2)=<value>`.\n\n**Submit:** the value.\n*Report question: why is a BPF filter applied before packets reach your callback?*",
+      "solution": "`sudo python3 -c \"from scapy.all import *; sniff(iface='<iface>', filter='tcp dst port 40444', prn=lambda p: print(p[Raw].load) if p.haslayer(Raw) else None)\"` while running `lab-trigger m2`. Submit the value after `FLAG(M2)=`.",
+      "solution_penalized": true,
+      "hints": [
+        {
+          "title": "Which protocol and port?",
+          "content": "TCP, destination port 40444. UDP traffic to the same port is a decoy.",
+          "hint_penalty": 5,
+          "order": 0
+        },
+        {
+          "title": "Filter syntax",
+          "content": "`tcp dst port 40444` (tcpdump / Scapy `filter=`).",
+          "hint_penalty": 10,
+          "order": 1
+        },
+        {
+          "title": "Seeing the data",
+          "content": "Packets with payload have the PSH flag. Print `pkt[Raw].load` or follow the TCP stream in Wireshark.",
+          "hint_penalty": 10,
+          "order": 2
+        }
+      ],
+      "incorrect_answer_limit": 10,
+      "attachments": [],
+      "max_score": 25,
+      "reference_solution": [],
+      "mitre_techniques": [],
+      "expected_commands": [],
+      "commands_required": false
+    },
+    {
+      "title": "Mission 3 – Spoof an ICMP echo request",
+      "level_type": "TRAINING_LEVEL",
+      "order": 4,
+      "estimated_duration": 15,
+      "minimal_possible_solve_time": null,
+      "answer": null,
+      "answer_variable_name": "flag_m3_spoof",
+      "variant_answers": true,
+      "content": "## Objective\nForge an ICMP echo request with a **source address you do not own** and prove it worked.\n\n1. With Scapy build `IP(src=<forged>, dst='10.1.26.12') / ICMP()`. The forged source must be an **unused address inside the lab network** 10.1.26.0/24 that is not yours and not the client's (for example `10.1.26.50`).\n2. Send it (as root) and sniff the lab interface.\n3. The server answers a forged request from such an address with a reply that carries `FLAG(M3)=<value>`. The reply is handed to your interface, because the forged address does not really exist.\n\n**Submit:** the value.",
+      "solution": "Run a sniffer with filter `icmp and src host 10.1.26.12`, then `send(IP(src='10.1.26.50', dst='10.1.26.12')/ICMP()/Raw(b'hello'))`. The reply carries `FLAG(M3)=<value>`.",
+      "solution_penalized": true,
+      "hints": [
+        {
+          "title": "The source address",
+          "content": "Use a source address inside 10.1.26.0/24 that nobody uses, e.g. 10.1.26.50 (not your address 10.1.26.10, not the client 10.1.26.11).",
+          "hint_penalty": 5,
+          "order": 0
+        },
+        {
+          "title": "Seeing the reply",
+          "content": "The reply is addressed to the forged address. Sniff `icmp and src host 10.1.26.12` while you send.",
+          "hint_penalty": 10,
+          "order": 1
+        },
+        {
+          "title": "Scapy skeleton",
+          "content": "`send(IP(src='10.1.26.50', dst='10.1.26.12')/ICMP())` and `sniff(iface=..., filter='icmp and src host 10.1.26.12')`.",
+          "hint_penalty": 10,
+          "order": 2
+        }
+      ],
+      "incorrect_answer_limit": 10,
+      "attachments": [],
+      "max_score": 25,
+      "reference_solution": [],
+      "mitre_techniques": [],
+      "expected_commands": [],
+      "commands_required": false
+    },
+    {
+      "title": "Mission 4 – Write a traceroute",
+      "level_type": "TRAINING_LEVEL",
+      "order": 5,
+      "estimated_duration": 15,
+      "minimal_possible_solve_time": null,
+      "answer": null,
+      "answer_variable_name": "flag_m4_trace",
+      "variant_answers": true,
+      "content": "## Objective\nWrite a traceroute with Scapy: send ICMP echo requests with increasing TTL to **172.31.3.2** (a host behind the router) and read the answers.\n\n1. Send one probe per TTL (1, 2, 3, ...) with `sr1(IP(dst='172.31.3.2', ttl=t)/ICMP(), timeout=2)`.\n2. Print the address that answers each probe (ICMP *time exceeded* from every router on the way).\n3. When the destination itself answers, its reply carries `FLAG(M4)=<value>`.\n\n**Submit:** the value.\n*Report question: how many hops are there, and why can you not estimate the distance to the destination from a single reply?*",
+      "solution": "```python\nfor ttl in range(1, 10):\n    r = sr1(IP(dst='172.31.3.2', ttl=ttl)/ICMP(), timeout=2, verbose=False)\n    ...\n```\nHops: 10.1.26.1, 172.31.1.2, 172.31.2.2, then 172.31.3.2 (hop 4) answers with the flag.",
+      "solution_penalized": true,
+      "hints": [
+        {
+          "title": "Which target?",
+          "content": "172.31.3.2. It is reached through the router (10.1.26.1) and two more routers.",
+          "hint_penalty": 5,
+          "order": 0
+        },
+        {
+          "title": "TTL",
+          "content": "Start at TTL 1 and increase by one until the answer comes from 172.31.3.2 itself.",
+          "hint_penalty": 10,
+          "order": 1
+        }
+      ],
+      "incorrect_answer_limit": 10,
+      "attachments": [],
+      "max_score": 20,
+      "reference_solution": [],
+      "mitre_techniques": [],
+      "expected_commands": [],
+      "commands_required": false
+    },
+    {
+      "title": "Mission 5 – Sniff and then spoof",
+      "level_type": "TRAINING_LEVEL",
+      "order": 6,
+      "estimated_duration": 18,
+      "minimal_possible_solve_time": null,
+      "answer": null,
+      "answer_variable_name": "flag_m5_sniffspoof",
+      "variant_answers": true,
+      "content": "## Objective\nWrite a program that sniffs ICMP echo requests and immediately sends **forged echo replies**, so that hosts that do not exist seem to answer.\n\n1. Start your program (as root) on the attacker.\n2. Run `lab-trigger m5`. The client pings three hosts: two that do **not exist** (10.1.26.99 and 10.1.26.98) and the server (10.1.26.12). The echo requests for the non-existing hosts reach your interface.\n3. Answer the pings of the non-existing hosts with forged replies whose **source is the requested address**. Do not answer for the server.\n4. When both non-existing hosts answer, `lab-trigger m5` prints `FLAG(M5)=<value>` in your terminal.\n\n**Submit:** the value.",
+      "solution": "```python\ndef spoof(p):\n    if p[IP].src=='10.1.26.11' and p[ICMP].type==8 and p[IP].dst!='10.1.26.12':\n        r = IP(src=p[IP].dst, dst=p[IP].src)/ICMP(type=0, id=p[ICMP].id, seq=p[ICMP].seq)\n        if p.haslayer(Raw): r = r/p[Raw].load\n        send(r)\nsniff(iface=IFACE, filter='icmp and icmp[icmptype]==8', prn=spoof)\n```\nThen `lab-trigger m5` prints the flag.",
+      "solution_penalized": true,
+      "hints": [
+        {
+          "title": "Idea",
+          "content": "Sniff `icmp[icmptype]==8` requests coming from the client (10.1.26.11).",
+          "hint_penalty": 5,
+          "order": 0
+        },
+        {
+          "title": "The reply",
+          "content": "Swap source and destination, use type 0 (echo reply) and copy `id`, `seq` and the payload from the request.",
+          "hint_penalty": 10,
+          "order": 1
+        },
+        {
+          "title": "Scope",
+          "content": "Answer requests whose source is 10.1.26.11 and whose destination is not the server (10.1.26.12). Start the program before `lab-trigger m5`.",
+          "hint_penalty": 10,
+          "order": 2
+        }
+      ],
+      "incorrect_answer_limit": 10,
+      "attachments": [],
+      "max_score": 25,
+      "reference_solution": [],
+      "mitre_techniques": [],
+      "expected_commands": [],
+      "commands_required": false
+    },
+    {
+      "title": "Mission 6 – Write a C sniffer with libpcap",
+      "level_type": "TRAINING_LEVEL",
+      "order": 7,
+      "estimated_duration": 25,
+      "minimal_possible_solve_time": null,
+      "answer": null,
+      "answer_variable_name": "flag_m6_pcap",
+      "variant_answers": true,
+      "content": "## Objective\nWrite a sniffer in C with libpcap.\n\n1. Open the lab interface with `pcap_open_live()` (promiscuous mode).\n2. Compile and set the BPF filter `udp dst port 40445` (`pcap_compile`, `pcap_setfilter`).\n3. Capture with `pcap_loop()` and print the source, destination and UDP payload.\n4. Compile: `gcc sniffer.c -o sniffer -lpcap`. Run: `sudo ./sniffer`, then `lab-trigger m6`.\n5. The payload is `FLAG(M6)=<value>`. Other UDP datagrams are decoys.\n\n**Submit:** the value.",
+      "solution": "See the reference solution `m6_sniffer.c`: filter `udp dst port 40445`, callback prints `%.*s` of the payload. Submit the value after `FLAG(M6)=`.",
+      "solution_penalized": true,
+      "hints": [
+        {
+          "title": "Libraries",
+          "content": "`#include <pcap.h>`, link with `-lpcap`.",
+          "hint_penalty": 5,
+          "order": 0
+        },
+        {
+          "title": "Capture sequence",
+          "content": "`pcap_open_live` → `pcap_compile` → `pcap_setfilter` → `pcap_loop` with a callback.",
+          "hint_penalty": 10,
+          "order": 1
+        },
+        {
+          "title": "Parsing",
+          "content": "The Ethernet header is 14 bytes; the IP header length is `ip_hl*4`; the UDP header is 8 bytes. The payload follows.",
+          "hint_penalty": 15,
+          "order": 2
+        }
+      ],
+      "incorrect_answer_limit": 10,
+      "attachments": [],
+      "max_score": 30,
+      "reference_solution": [],
+      "mitre_techniques": [],
+      "expected_commands": [],
+      "commands_required": false
+    },
+    {
+      "title": "Mission 7 – Eavesdrop on a Telnet login",
+      "level_type": "TRAINING_LEVEL",
+      "order": 8,
+      "estimated_duration": 18,
+      "minimal_possible_solve_time": null,
+      "answer": null,
+      "answer_variable_name": "flag_m7_telnet",
+      "variant_answers": true,
+      "content": "## Objective\nShow why Telnet is unsafe: recover a password sent in plain text.\n\n1. Capture TCP port 23 (tcpdump, Scapy or Wireshark *Follow TCP stream*).\n2. Run `lab-trigger m7`. The client logs in twice to the Telnet service of the attacker with different accounts.\n3. Find the password used for the account **labuser**.\n\n**Submit:** the password of `labuser`.",
+      "solution": "`sudo tcpdump -ni <iface> -A 'tcp dst port 23'` or Wireshark → Follow TCP Stream, while running `lab-trigger m7`. The line after `labuser` is the password.",
+      "solution_penalized": true,
+      "hints": [
+        {
+          "title": "Port",
+          "content": "Telnet is TCP port 23.",
+          "hint_penalty": 5,
+          "order": 0
+        },
+        {
+          "title": "Two logins",
+          "content": "Only one of the two logins uses the account `labuser`; the other password is wrong.",
+          "hint_penalty": 10,
+          "order": 1
+        },
+        {
+          "title": "Where",
+          "content": "Keystrokes are sent line by line: the user name first, the password in the next packet.",
+          "hint_penalty": 10,
+          "order": 2
+        }
+      ],
+      "incorrect_answer_limit": 10,
+      "attachments": [],
+      "max_score": 25,
+      "reference_solution": [],
+      "mitre_techniques": [],
+      "expected_commands": [],
+      "commands_required": false
+    },
+    {
+      "title": "Mission 8 – Build a packet with C raw sockets",
+      "level_type": "TRAINING_LEVEL",
+      "order": 9,
+      "estimated_duration": 25,
+      "minimal_possible_solve_time": null,
+      "answer": null,
+      "answer_variable_name": "flag_m8_raw",
+      "variant_answers": true,
+      "content": "## Objective\nBuild an IPv4 ICMP echo request with a C raw socket (`IP_HDRINCL`), field by field.\n\nThe server answers only a **correct** packet:\n- source address: your own (10.1.26.10), destination 10.1.26.12\n- ICMP type 8 (echo request), code 0\n- IP identification field **0x1337**\n- payload starting with `NETSEC`\n- valid IP header checksum and valid ICMP checksum\n\nSniff the lab interface: the reply contains `FLAG(M8)=<value>`.\n\n**Submit:** the value.\n*Report question: explain byte order (htons) and how the Internet checksum is computed.*",
+      "solution": "See the reference solution `m8_rawsock.c`. Sniff `icmp and src host 10.1.26.12` while running it as root; the reply carries `FLAG(M8)=<value>`.",
+      "solution_penalized": true,
+      "hints": [
+        {
+          "title": "Raw socket",
+          "content": "`socket(AF_INET, SOCK_RAW, IPPROTO_RAW)` and `setsockopt(IP_HDRINCL)`. You fill in the IP header yourself.",
+          "hint_penalty": 5,
+          "order": 0
+        },
+        {
+          "title": "Fields",
+          "content": "`ip_id = htons(0x1337)`, `ip_p = IPPROTO_ICMP`, `ip_len` = total length, ICMP `type = 8`.",
+          "hint_penalty": 10,
+          "order": 1
+        },
+        {
+          "title": "Checksums",
+          "content": "Compute the ICMP checksum over the ICMP header + payload first, then the IP header checksum. Sum 16-bit words, fold the carry, invert.",
+          "hint_penalty": 15,
+          "order": 2
+        }
+      ],
+      "incorrect_answer_limit": 10,
+      "attachments": [],
+      "max_score": 30,
+      "reference_solution": [],
+      "mitre_techniques": [],
+      "expected_commands": [],
+      "commands_required": false
+    }
+  ]
+}
